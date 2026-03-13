@@ -2,97 +2,125 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <title>AWG Frequency Generator - Allergy Protocol</title>
+    <title>AWG Dynamic Sequence Research</title>
     <style>
-        body { font-family: sans-serif; text-align: center; padding: 50px; background: #f4f7f6; }
-        .card { background: white; padding: 30px; border-radius: 15px; display: inline-block; shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        button { padding: 15px 30px; font-size: 18px; cursor: pointer; border: none; border-radius: 5px; background: #2ecc71; color: white; }
-        button:disabled { background: #95a5a6; }
-        #timer { font-size: 24px; margin-top: 20px; color: #e74c3c; }
-        .info { margin-bottom: 20px; color: #7f8c8d; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; padding: 40px; background: #eceff1; color: #37474f; }
+        .container { background: white; padding: 40px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); display: inline-block; max-width: 500px; width: 100%; }
+        .status-box { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 10px; padding: 20px; margin: 20px 0; }
+        .freq-label { font-size: 1.4em; font-weight: bold; color: #2c3e50; }
+        .timer { font-size: 2em; color: #e74c3c; margin: 10px 0; font-variant-numeric: tabular-nums; }
+        button { padding: 15px 40px; font-size: 18px; cursor: pointer; border: none; border-radius: 50px; transition: 0.3s; margin: 5px; }
+        #startBtn { background: #4caf50; color: white; }
+        #startBtn:hover { background: #43a047; }
+        #stopBtn { background: #f44336; color: white; }
+        #stopBtn:disabled { background: #cfd8dc; cursor: not-allowed; }
+        .log { font-size: 0.9em; color: #78909c; margin-top: 15px; }
     </style>
 </head>
 <body>
 
-<div class="card">
-    <h2>AWG Research Tool (Allergy)</h2>
-    <p class="info">特許資料に基づき、アレルギー関連周波数から2種を自動選別し出力します。</p>
+<div class="container">
+    <h2>AWG Dynamic Sequencer</h2>
+    <p>細胞の柔軟性回復に合わせた周波数遷移プログラム</p>
     
-    <div id="freq-display">準備完了</div>
-    <div id="timer">残り 03:00</div>
-    <br>
-    <button id="startBtn">3分間出力を開始</button>
-    <button id="stopBtn" style="background:#e74c3c;" disabled>停止</button>
+    <div class="status-box">
+        <div id="freq-display" class="freq-label">待機中</div>
+        <div id="timer" class="timer">03:00</div>
+        <div id="progress-text" class="log">ステップ 0 / 7</div>
+    </div>
+
+    <button id="startBtn">シークエンス開始</button>
+    <button id="stopBtn" disabled>緊急停止</button>
+    
+    <div class="log">
+        ※特許資料【0114】【0119】に基づき、<br>
+        低域(667Hz〜)から高域(〜10001Hz)へ自動遷移します。
+    </div>
 </div>
 
 <script>
-    const allergyFreqs = [667, 726, 741, 786, 791, 879, 4999, 5001];
+    // 特許引用に基づいたアレルギー・リラックス周波数の昇順リスト
+    const sequence = [667, 741, 791, 879, 1999, 4999, 5001, 10001];
     let audioCtx, osc1, osc2, gainNode;
-    let timeLeft = 180;
-    let timerInterval;
+    let startTime, timerInterval;
+    const totalDuration = 180; // 3分間
 
     const startBtn = document.getElementById('startBtn');
     const stopBtn = document.getElementById('stopBtn');
     const timerDisp = document.getElementById('timer');
     const freqDisp = document.getElementById('freq-display');
+    const progressDisp = document.getElementById('progress-text');
 
-    function startFrequency() {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function update() {
+        const now = audioCtx.currentTime;
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / totalDuration, 1);
         
-        // 2つの周波数をランダムに選び、昇順にソート
-        let selected = [...allergyFreqs].sort(() => 0.5 - Math.random()).slice(0, 2);
-        selected.sort((a, b) => a - b); 
+        // 現在どのステップにいるか計算
+        const stepIndex = Math.floor(progress * (sequence.length - 1));
+        const f1 = sequence[stepIndex];
+        const f2 = sequence[min(stepIndex + 1, sequence.length - 1)];
 
-        freqDisp.innerText = `出力中: ${selected[0]}Hz & ${selected[1]}Hz`;
+        // 周波数を動的に変更
+        osc1.frequency.setTargetAtTime(f1, now, 0.1);
+        osc2.frequency.setTargetAtTime(f2, now, 0.1);
 
-        // ゲイン調整（音割れ防止のため合計で0.5以下にする）
+        // 表示更新
+        freqDisp.innerText = `${f1}Hz ➔ ${f2}Hz`;
+        progressDisp.innerText = `ステップ: ${stepIndex + 1} / ${sequence.length}`;
+        
+        // タイマー表示
+        const remaining = Math.max(totalDuration - Math.floor(elapsed), 0);
+        const m = Math.floor(remaining / 60);
+        const s = remaining % 60;
+        timerDisp.innerText = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+
+        if (elapsed >= totalDuration) {
+            stopSequence();
+        }
+    }
+
+    function min(a, b) { return a < b ? a : b; }
+
+    function startSequence() {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        startTime = audioCtx.currentTime;
+
         gainNode = audioCtx.createGain();
-        gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gainNode.gain.setValueAtTime(0.15, startTime); // 安全な音量
         gainNode.connect(audioCtx.destination);
 
-        // 発振器1
         osc1 = audioCtx.createOscillator();
-        osc1.type = 'sine'; // 特許の「波動」に基づき正弦波
-        osc1.frequency.setValueAtTime(selected[0], audioCtx.currentTime);
-        osc1.connect(gainNode);
-
-        // 発振器2
         osc2 = audioCtx.createOscillator();
+        osc1.type = 'sine';
         osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(selected[1], audioCtx.currentTime);
+        
+        osc1.connect(gainNode);
         osc2.connect(gainNode);
 
         osc1.start();
         osc2.start();
 
-        // タイマー開始
         startBtn.disabled = true;
         stopBtn.disabled = false;
-        
-        timerInterval = setInterval(() => {
-            timeLeft--;
-            let min = Math.floor(timeLeft / 60);
-            let sec = timeLeft % 60;
-            timerDisp.innerText = `残り ${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
-            
-            if (timeLeft <= 0) stopFrequency();
-        }, 1000);
+        timerInterval = setInterval(update, 100);
     }
 
-    function stopFrequency() {
+    function stopSequence() {
         if (osc1) osc1.stop();
         if (osc2) osc2.stop();
         if (audioCtx) audioCtx.close();
         clearInterval(timerInterval);
         
-        timeLeft = 180;
-        timerDisp.innerText = "終了";
+        freqDisp.innerText = "シークエンス完了";
         startBtn.disabled = false;
         stopBtn.disabled = true;
     }
 
-    startBtn.addEventListener('click', startFrequency);
-    stopBtn.addEventListener('click', stopFrequency);
+    startBtn.addEventListener('click', () => {
+        if (!audioCtx) startSequence();
+    });
+    stopBtn.addEventListener('click', stopSequence);
 </script>
 
 </body>
